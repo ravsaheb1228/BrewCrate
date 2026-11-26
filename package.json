@@ -1,0 +1,28 @@
+{
+  "name": "brewcrate-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "BrewCrate B2B Specialty Coffee Wholesaler ERP & CRM",
+  "engines": {
+    "node": ">=20.0.0",
+    "pnpm": ">=9.0.0"
+  },
+  "scripts": {
+    "build": "pnpm --filter @brewcrate/shared build && pnpm --filter @brewcrate/api build && pnpm --filter @brewcrate/web build",
+    "dev:shared": "pnpm --filter @brewcrate/shared dev",
+    "dev:api": "pnpm --filter @brewcrate/api start:dev",
+    "dev:web": "pnpm --filter @brewcrate/web dev",
+    "test": "pnpm --recursive run test",
+    "test:cov": "pnpm --recursive run test:cov",
+    "lint": "pnpm --recursive run lint",
+    "format": "prettier --write \"**/*.{ts,tsx,js,json,md}\"",
+    "db:migrate": "pnpm --filter @brewcrate/api prisma:migrate",
+    "db:seed": "pnpm --filter @brewcrate/api prisma:seed",
+    "db:studio": "pnpm --filter @brewcrate/api prisma:studio"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.1",
+    "prettier": "^3.4.2",
+    "typescript": "^5.7.2"
+  }
+}
