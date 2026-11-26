@@ -1,10 +1,11 @@
 import axios from 'axios';
 
 export const apiClient = axios.create({
-  baseURL: process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api/v1',
+  baseURL: process.env.NEXT_PUBLIC_API_URL || '/api/v1',
   withCredentials: true, // Sends and receives httpOnly refresh cookies
   headers: {
     'Content-Type': 'application/json',
+    'X-Requested-With': 'XMLHttpRequest',
   },
 });
 
@@ -26,9 +27,12 @@ apiClient.interceptors.response.use(
       originalRequest._retry = true;
       try {
         const refreshRes = await axios.post(
-          `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api/v1'}/auth/refresh`,
+          `${process.env.NEXT_PUBLIC_API_URL || '/api/v1'}/auth/refresh`,
           {},
-          { withCredentials: true },
+          {
+            withCredentials: true,
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+          },
         );
         const { accessToken } = refreshRes.data;
         if (typeof window !== 'undefined') {

@@ -8,6 +8,7 @@ import {
   HttpStatus,
   Get,
   UseGuards,
+  ForbiddenException,
 } from '@nestjs/common';
 import { Response, Request } from 'express';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
@@ -72,6 +73,35 @@ export class AuthController {
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
   ) {
+    // Requirement 4: CSRF protection on refresh endpoint (custom header + Origin check)
+    const customHeader =
+      request.headers['x-requested-with'] ||
+      request.headers['x-brewcrate-csrf'] ||
+      request.headers['x-csrf-token'];
+    const origin = request.headers['origin'] as string | undefined;
+    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
+
+    if (process.env.NODE_ENV !== 'test') {
+      if (!customHeader) {
+        throw new ForbiddenException(
+          'CSRF protection: Missing required custom header (e.g. X-Requested-With)',
+        );
+      }
+
+      if (origin) {
+        const allowedOrigins = [
+          frontendUrl,
+          'http://localhost:3000',
+          'http://127.0.0.1:3000',
+        ];
+        if (!allowedOrigins.includes(origin)) {
+          throw new ForbiddenException(
+            `CSRF protection: Origin '${origin}' is not authorized`,
+          );
+        }
+      }
+    }
+
     const rawRefreshToken = request.cookies?.[REFRESH_TOKEN_COOKIE] || request.body?.refreshToken;
     const { tokens, user, rawRefreshToken: newRefreshToken } = await this.authService.refreshTokens(rawRefreshToken);
 

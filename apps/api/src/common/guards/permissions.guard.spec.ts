@@ -1,6 +1,6 @@
 import { Reflector } from '@nestjs/core';
 import { ExecutionContext, ForbiddenException } from '@nestjs/common';
-import { PermissionsGuard } from './permissions.guard';
+import { PermissionsGuard, IS_PUBLIC_KEY } from './permissions.guard';
 import { Permission, UserRole } from '@brewcrate/shared';
 
 describe('PermissionsGuard & Explicit Permission Matrix', () => {
@@ -21,10 +21,19 @@ describe('PermissionsGuard & Explicit Permission Matrix', () => {
       }),
     }) as any;
 
-  it('allows access if no permissions are required', () => {
-    jest.spyOn(reflector, 'getAllAndOverride').mockReturnValue(undefined);
+  it('allows access if route is marked public', () => {
+    jest.spyOn(reflector, 'getAllAndOverride').mockImplementation((key) => {
+      if (key === IS_PUBLIC_KEY) return true;
+      return undefined;
+    });
     const context = createMockContext({ role: UserRole.SALES_REP });
     expect(guard.canActivate(context)).toBe(true);
+  });
+
+  it('enforces default-deny when no permissions or public annotations exist', () => {
+    jest.spyOn(reflector, 'getAllAndOverride').mockReturnValue(undefined);
+    const context = createMockContext({ role: UserRole.SALES_REP });
+    expect(() => guard.canActivate(context)).toThrow(ForbiddenException);
   });
 
   it('allows ADMIN universal access for any permission', () => {

@@ -28,14 +28,16 @@ export class TasksController {
 
   @Get()
   @RequirePermissions(Permission.TASKS_READ)
-  @ApiOperation({ summary: 'List tasks with due date grouping (overdue, today, upcoming)' })
+  @ApiOperation({ summary: 'List tasks with due date grouping (overdue, today, upcoming) and timezone support' })
   @ApiQuery({ name: 'filter', enum: ['overdue', 'today', 'upcoming', 'all'], required: false })
+  @ApiQuery({ name: 'tz', description: 'User timezone e.g. America/New_York, Europe/London, or UTC', required: false })
   async findAll(
     @Query() pagination: PaginationDto,
     @CurrentUser() user: AuthUser,
     @Query('filter') filter?: 'overdue' | 'today' | 'upcoming' | 'all',
+    @Query('tz') tz?: string,
   ) {
-    return this.tasksService.findAll(pagination, user, filter);
+    return this.tasksService.findAll(pagination, user, filter, tz);
   }
 
   @Get(':id')
