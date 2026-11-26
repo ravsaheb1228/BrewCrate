@@ -96,16 +96,39 @@ export const ConvertLeadSchema = z.object({
 export const CreateDealSchema = z.object({
   title: z.string().min(2, 'Deal title is required').max(200),
   value: z.number().nonnegative().default(0),
-  currency: z.string().length(3).default('USD'),
+  currency: z.string().length(3).optional().default('USD'),
   expectedCloseDate: z.string().datetime().optional().nullable(),
   stageId: z.string().uuid('Stage ID required'),
   companyId: z.string().uuid('Company ID required'),
   contactId: z.string().uuid().optional().nullable(),
   ownerId: z.string().uuid('Owner ID required'),
+  position: z.number().positive().optional(),
 });
 
 export const UpdateDealSchema = CreateDealSchema.partial().extend({
   lostReason: z.string().max(255).optional().nullable(),
+  version: z.number().int().positive().optional(),
+});
+
+export const MoveDealStageSchema = z.object({
+  stageId: z.string().uuid('Target stage ID required'),
+  position: z.number().positive('Position must be a positive number').optional(),
+  version: z.number().int().positive('Current deal version is required for optimistic concurrency'),
+  lostReason: z.string().min(2, 'Lost reason is required when moving to a lost stage').max(255).optional().nullable(),
+});
+
+export const CreatePipelineStageSchema = z.object({
+  name: z.string().min(1, 'Name is required').max(100),
+  order: z.number().int().min(1),
+  probability: z.number().int().min(0).max(100).default(0),
+  isWon: z.boolean().optional().default(false),
+  isLost: z.boolean().optional().default(false),
+});
+
+export const UpdatePipelineStageSchema = CreatePipelineStageSchema.partial();
+
+export const ReorderPipelineStagesSchema = z.object({
+  stageIds: z.array(z.string().uuid()).min(1),
 });
 
 // -------------------------------------------------------------

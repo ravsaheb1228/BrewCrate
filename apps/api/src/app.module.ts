@@ -11,6 +11,8 @@ import { ContactsModule } from './modules/contacts/contacts.module';
 import { LeadsModule } from './modules/leads/leads.module';
 import { ActivitiesModule } from './modules/activities/activities.module';
 import { TasksModule } from './modules/tasks/tasks.module';
+import { PipelineStagesModule } from './modules/pipeline-stages/pipeline-stages.module';
+import { DealsModule } from './modules/deals/deals.module';
 
 @Module({
   imports: [
@@ -33,6 +35,8 @@ import { TasksModule } from './modules/tasks/tasks.module';
     LeadsModule,
     ActivitiesModule,
     TasksModule,
+    PipelineStagesModule,
+    DealsModule,
   ],
 })
 export class AppModule {}

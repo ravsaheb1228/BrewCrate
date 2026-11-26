@@ -21,8 +21,12 @@ export type CreateLeadDto = z.infer<typeof schemas.CreateLeadSchema>;
 export type UpdateLeadDto = z.infer<typeof schemas.UpdateLeadSchema>;
 export type ConvertLeadDto = z.infer<typeof schemas.ConvertLeadSchema>;
 
-export type CreateDealDto = z.infer<typeof schemas.CreateDealSchema>;
-export type UpdateDealDto = z.infer<typeof schemas.UpdateDealSchema>;
+export type CreateDealDto = z.input<typeof schemas.CreateDealSchema>;
+export type UpdateDealDto = z.input<typeof schemas.UpdateDealSchema>;
+export type MoveDealDto = z.input<typeof schemas.MoveDealStageSchema>;
+export type CreatePipelineStageDto = z.input<typeof schemas.CreatePipelineStageSchema>;
+export type UpdatePipelineStageDto = z.input<typeof schemas.UpdatePipelineStageSchema>;
+export type ReorderPipelineStagesDto = z.input<typeof schemas.ReorderPipelineStagesSchema>;
 
 export type CreateActivityDto = z.infer<typeof schemas.CreateActivitySchema>;
 export type CreateTaskDto = z.infer<typeof schemas.CreateTaskSchema>;

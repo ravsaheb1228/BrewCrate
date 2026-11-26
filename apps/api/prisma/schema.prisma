@@ -210,7 +210,7 @@ model Company {
 
   @@index([ownerId])
   @@index([status])
-  @@index([name])
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "idx_company_name_trgm")
   @@index([deletedAt])
 }
 
@@ -303,6 +303,8 @@ model Deal {
   contact           Contact?      @relation(fields: [contactId], references: [id], onDelete: SetNull)
   ownerId           String        @db.Uuid
   owner             User          @relation("DealOwner", fields: [ownerId], references: [id])
+  position          Float         @default(1000.0)
+  version           Int           @default(1)
   lostReason        String?       @db.VarChar(255)
   closedAt          DateTime?
   createdAt         DateTime      @default(now())
@@ -316,7 +318,9 @@ model Deal {
   tasks             Task[]
 
   @@index([ownerId])
+  @@index([title(ops: raw("gin_trgm_ops"))], type: Gin, map: "idx_deal_title_trgm")
   @@index([stageId])
+  @@index([stageId, position])
   @@index([companyId])
   @@index([deletedAt])
   @@index([expectedCloseDate])

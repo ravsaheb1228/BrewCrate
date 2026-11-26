@@ -162,6 +162,8 @@ CREATE TABLE "Deal" (
     "companyId" UUID NOT NULL,
     "contactId" UUID,
     "ownerId" UUID NOT NULL,
+    "position" DOUBLE PRECISION NOT NULL DEFAULT 1000.0,
+    "version" INTEGER NOT NULL DEFAULT 1,
     "lostReason" VARCHAR(255),
     "closedAt" TIMESTAMP(3),
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -461,7 +463,7 @@ CREATE INDEX "Company_ownerId_idx" ON "Company"("ownerId");
 CREATE INDEX "Company_status_idx" ON "Company"("status");
 
 -- CreateIndex
-CREATE INDEX "Company_name_idx" ON "Company"("name");
+CREATE INDEX "idx_company_name_trgm" ON "Company" USING GIN ("name" gin_trgm_ops);
 
 -- CreateIndex
 CREATE INDEX "Company_deletedAt_idx" ON "Company"("deletedAt");
@@ -506,7 +508,13 @@ CREATE INDEX "PipelineStage_isWon_isLost_idx" ON "PipelineStage"("isWon", "isLos
 CREATE INDEX "Deal_ownerId_idx" ON "Deal"("ownerId");
 
 -- CreateIndex
+CREATE INDEX "idx_deal_title_trgm" ON "Deal" USING GIN ("title" gin_trgm_ops);
+
+-- CreateIndex
 CREATE INDEX "Deal_stageId_idx" ON "Deal"("stageId");
+
+-- CreateIndex
+CREATE INDEX "Deal_stageId_position_idx" ON "Deal"("stageId", "position");
 
 -- CreateIndex
 CREATE INDEX "Deal_companyId_idx" ON "Deal"("companyId");
@@ -796,9 +804,7 @@ ALTER TABLE "Payment" ADD CONSTRAINT "Payment_createdById_fkey" FOREIGN KEY ("cr
 -- AddForeignKey
 ALTER TABLE "AuditLog" ADD CONSTRAINT "AuditLog_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
--- ==============================================================================
--- CUSTOM EXTENSIONS, CHECK CONSTRAINTS & GIN INDEXES (Requirement 3, 6, 8)
--- ==============================================================================
+
 
 -- Requirement 6: CHECK constraints so at least one FK is set for Activity and Task
 ALTER TABLE "Activity" ADD CONSTRAINT "activity_at_least_one_fk"
@@ -806,9 +812,3 @@ ALTER TABLE "Activity" ADD CONSTRAINT "activity_at_least_one_fk"
 
 ALTER TABLE "Task" ADD CONSTRAINT "task_at_least_one_fk"
   CHECK ("leadId" IS NOT NULL OR "dealId" IS NOT NULL OR "companyId" IS NOT NULL OR "contactId" IS NOT NULL);
-
--- Requirement 8: pg_trgm GIN indexes for fast fuzzy & prefix search
-CREATE INDEX "idx_company_name_trgm" ON "Company" USING gin ("name" gin_trgm_ops);
-CREATE INDEX "idx_contact_name_email_trgm" ON "Contact" USING gin (("lastName" || ' ' || "firstName" || ' ' || "email") gin_trgm_ops);
-CREATE INDEX "idx_product_name_sku_trgm" ON "Product" USING gin (("name" || ' ' || "sku") gin_trgm_ops);
-CREATE INDEX "idx_deal_title_trgm" ON "Deal" USING gin ("title" gin_trgm_ops);
