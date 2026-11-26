@@ -9,7 +9,7 @@ import { LoginSchema, UserRole, type LoginDto } from '@brewcrate/shared';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
-import { apiClient } from '@/lib/api-client';
+import { apiClient, setAccessToken, setUser } from '@/lib/api-client';
 
 const DEMO_ACCOUNTS = [
   { role: UserRole.ADMIN, name: 'Admin', email: 'admin@brewcrate.coffee' },
@@ -45,7 +45,9 @@ export default function LoginPage() {
       const res = await apiClient.post('/auth/login', data);
       const { accessToken, user } = res.data;
 
-      localStorage.setItem('brewcrate_access_token', accessToken);
+      // Access token stored in memory only (no localStorage)
+      setAccessToken(accessToken);
+      setUser(user);
       localStorage.setItem('brewcrate_user', JSON.stringify(user));
 
       setSuccessMsg(`Welcome back, ${user.name}! Redirecting...`);

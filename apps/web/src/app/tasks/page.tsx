@@ -282,7 +282,7 @@ export default function TasksPage() {
                     Task Title *
                   </label>
                   <Input
-                    placeholder="e.g. Call roastery to evaluate washed sample"
+                    placeholder="e.g. Call roastery to evaluate washed lot"
                     value={form.title}
                     onChange={(e) => setForm({ ...form, title: e.target.value })}
                   />

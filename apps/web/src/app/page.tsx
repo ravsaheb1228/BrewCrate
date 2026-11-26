@@ -2,17 +2,25 @@
 
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { restoreSession } from '@/lib/api-client';
 
 export default function HomePage() {
   const router = useRouter();
 
   useEffect(() => {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('brewcrate_access_token') : null;
-    if (token) {
-      router.replace('/dashboard');
-    } else {
-      router.replace('/login');
-    }
+    let mounted = true;
+    restoreSession().then((session) => {
+      if (!mounted) return;
+      if (session) {
+        router.replace('/dashboard');
+      } else {
+        router.replace('/login');
+      }
+    });
+
+    return () => {
+      mounted = false;
+    };
   }, [router]);
 
   return (

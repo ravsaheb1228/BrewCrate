@@ -154,7 +154,7 @@ export default function DealsKanbanPage() {
   // 3. Create Deal Mutation
   const createDealMutation = useMutation({
     mutationFn: async () => {
-      // Create or find dummy company if needed, then deal
+      // Create prospective company if needed, then deal
       const stages = kanbanData?.stages || [];
       const stageId = newDealForm.stageId || stages[0]?.id;
 

@@ -20,7 +20,7 @@ import {
   Bell,
   Shield,
 } from 'lucide-react';
-import { apiClient } from '../../lib/api-client';
+import { apiClient, getAccessToken, setAccessToken, restoreSession, getUser } from '../../lib/api-client';
 import { Permission, UserRole, ROLE_PERMISSIONS } from '@brewcrate/shared';
 
 interface AppLayoutProps {
@@ -34,15 +34,19 @@ export function AppLayout({ children }: AppLayoutProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
-    const storedUser = localStorage.getItem('brewcrate_user');
-    if (storedUser) {
-      try {
-        setUser(JSON.parse(storedUser));
-      } catch {
-        // ignore
-      }
+    if (!getAccessToken()) {
+      restoreSession().then((session) => {
+        if (!session) {
+          router.push('/login');
+        } else {
+          setUser(session.user);
+        }
+      });
+    } else {
+      const storedUser = getUser() || (typeof window !== 'undefined' ? JSON.parse(localStorage.getItem('brewcrate_user') || 'null') : null);
+      if (storedUser) setUser(storedUser);
     }
-  }, []);
+  }, [router]);
 
   const handleLogout = async () => {
     try {
@@ -50,7 +54,7 @@ export function AppLayout({ children }: AppLayoutProps) {
     } catch {
       // Continue client cleanup even if network fails
     }
-    localStorage.removeItem('brewcrate_access_token');
+    setAccessToken(null);
     localStorage.removeItem('brewcrate_user');
     router.push('/login');
   };
