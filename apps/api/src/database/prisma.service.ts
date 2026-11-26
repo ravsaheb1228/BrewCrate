@@ -113,8 +113,8 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
     if (!productIds.length) return [];
     const sortedIds = [...new Set(productIds)].sort();
     
-    // Explicit SELECT ... FOR UPDATE in sorted order
-    const placeholders = sortedIds.map((_, i) => `$${i + 1}`).join(', ');
+    // Explicit SELECT ... FOR UPDATE in sorted order with explicit UUID casting
+    const placeholders = sortedIds.map((_, i) => `$${i + 1}::uuid`).join(', ');
     const query = `SELECT id, "quantityOnHand", "unitPrice", "costPrice", "name" FROM "Product" WHERE id IN (${placeholders}) ORDER BY id ASC FOR UPDATE;`;
     return (await tx.$queryRawUnsafe(query, ...sortedIds)) as any[];
   }

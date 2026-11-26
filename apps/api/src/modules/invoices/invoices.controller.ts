@@ -5,10 +5,12 @@ import {
   Param,
   Body,
   Query,
+  Res,
   UseGuards,
   ParseUUIDPipe,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
+import { Response } from 'express';
 import { InvoicesService } from './invoices.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PermissionsGuard } from '../../common/guards/permissions.guard';
@@ -51,6 +53,23 @@ export class InvoicesController {
     return this.invoicesService.findOne(id, user);
   }
 
+  @Get(':id/pdf')
+  @RequirePermissions(Permission.INVOICES_READ)
+  @ApiOperation({ summary: 'Download invoice PDF' })
+  async downloadPdf(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: AuthUser,
+    @Res() res: Response,
+  ) {
+    const pdfBuffer = await this.invoicesService.generatePdf(id, user);
+    res.set({
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `attachment; filename="Invoice-${id}.pdf"`,
+      'Content-Length': pdfBuffer.length,
+    });
+    res.end(pdfBuffer);
+  }
+
   @Post()
   @RequirePermissions(Permission.INVOICES_WRITE)
   @ApiOperation({ summary: 'Create a new draft invoice' })
@@ -69,6 +88,27 @@ export class InvoicesController {
     @CurrentUser() user: AuthUser,
   ) {
     return this.invoicesService.issue(id, user);
+  }
+
+  @Post(':id/void')
+  @RequirePermissions(Permission.INVOICES_WRITE)
+  @ApiOperation({ summary: 'Void issued invoice: restores stock via RETURN movements' })
+  async void(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.invoicesService.void(id, user);
+  }
+
+  @Post(':id/send')
+  @RequirePermissions(Permission.INVOICES_WRITE)
+  @ApiOperation({ summary: 'Send invoice PDF via email' })
+  async sendEmail(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: AuthUser,
+    @Body('email') email?: string,
+  ) {
+    return this.invoicesService.sendEmail(id, user, email);
   }
 
   @Post('payments')

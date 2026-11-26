@@ -17,6 +17,9 @@ import {
   Trash2,
   Loader2,
   Send,
+  Mail,
+  Ban,
+  FileDown,
 } from 'lucide-react';
 import { AppLayout } from '@/components/layout/app-layout';
 import { Button } from '@/components/ui/button';
@@ -232,6 +235,32 @@ export default function InvoicesPage() {
     },
   });
 
+  const voidInvoiceMutation = useMutation({
+    mutationFn: async (id: string) => {
+      return apiClient.post(`/invoices/${id}/void`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['invoices-list'] });
+      queryClient.invalidateQueries({ queryKey: ['products-list'] });
+      alert('Invoice voided successfully and inventory returned.');
+    },
+    onError: (err: any) => {
+      alert(`Error voiding invoice: ${err.response?.data?.message || err.message}`);
+    },
+  });
+
+  const sendInvoiceEmailMutation = useMutation({
+    mutationFn: async (id: string) => {
+      return apiClient.post(`/invoices/${id}/send`);
+    },
+    onSuccess: () => {
+      alert('Invoice PDF email successfully dispatched to billing address.');
+    },
+    onError: (err: any) => {
+      alert(`Failed sending email: ${err.response?.data?.message || err.message}`);
+    },
+  });
+
   const getStatusBadge = (status: string) => {
     switch (status) {
       case InvoiceStatus.PAID:
@@ -378,7 +407,30 @@ export default function InvoicesPage() {
                         </td>
 
                         <td className="px-5 py-4 text-right">
-                          <div className="flex items-center justify-end gap-2">
+                          <div className="flex items-center justify-end gap-1.5">
+                            {inv.status !== InvoiceStatus.DRAFT && (
+                              <>
+                                <a
+                                  href={`/api/v1/invoices/${inv.id}/pdf`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  title="Download PDF"
+                                  className="p-1.5 rounded-lg text-stone-600 hover:text-stone-900 hover:bg-stone-100 transition border border-stone-200"
+                                >
+                                  <FileDown className="w-3.5 h-3.5" />
+                                </a>
+
+                                <button
+                                  onClick={() => sendInvoiceEmailMutation.mutate(inv.id)}
+                                  disabled={sendInvoiceEmailMutation.isPending}
+                                  title="Send PDF Email"
+                                  className="p-1.5 rounded-lg text-stone-600 hover:text-stone-900 hover:bg-stone-100 transition border border-stone-200"
+                                >
+                                  <Mail className="w-3.5 h-3.5" />
+                                </button>
+                              </>
+                            )}
+
                             {inv.status === InvoiceStatus.DRAFT ? (
                               <button
                                 onClick={() => issueInvoiceMutation.mutate(inv.id)}
@@ -388,18 +440,33 @@ export default function InvoicesPage() {
                                 <Send className="w-3 h-3" />
                                 <span>Issue & Deduct</span>
                               </button>
-                            ) : inv.status !== InvoiceStatus.PAID && (
-                              <button
-                                onClick={() => {
-                                  setPaymentModalInvoice(inv);
-                                  setPaymentForm({ ...paymentForm, amount: remaining });
-                                }}
-                                className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-700 hover:bg-emerald-800 text-white transition flex items-center gap-1"
-                              >
-                                <DollarSign className="w-3 h-3" />
-                                <span>Record Payment</span>
-                              </button>
-                            )}
+                            ) : inv.status !== InvoiceStatus.PAID && inv.status !== InvoiceStatus.VOID ? (
+                              <>
+                                <button
+                                  onClick={() => {
+                                    setPaymentModalInvoice(inv);
+                                    setPaymentForm({ ...paymentForm, amount: remaining });
+                                  }}
+                                  className="px-2 py-1.5 rounded-lg text-xs font-semibold bg-emerald-700 hover:bg-emerald-800 text-white transition flex items-center gap-1"
+                                >
+                                  <DollarSign className="w-3 h-3" />
+                                  <span>Pay</span>
+                                </button>
+
+                                <button
+                                  onClick={() => {
+                                    if (confirm('Void invoice and return items to warehouse inventory?')) {
+                                      voidInvoiceMutation.mutate(inv.id);
+                                    }
+                                  }}
+                                  disabled={voidInvoiceMutation.isPending}
+                                  title="Void Invoice"
+                                  className="p-1.5 rounded-lg text-red-600 hover:text-red-700 hover:bg-red-50 transition border border-red-200"
+                                >
+                                  <Ban className="w-3.5 h-3.5" />
+                                </button>
+                              </>
+                            ) : null}
 
                             <button
                               onClick={() => setViewInvoice(inv)}

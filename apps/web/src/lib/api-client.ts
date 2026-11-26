@@ -2,22 +2,7 @@ import axios from 'axios';
 
 let inMemoryAccessToken: string | null = null;
 let inMemoryUser: any = null;
-let isRefreshing = false;
-let failedQueue: Array<{
-  resolve: (token: string) => void;
-  reject: (err: any) => void;
-}> = [];
-
-const processQueue = (error: any, token: string | null = null) => {
-  failedQueue.forEach((prom) => {
-    if (error) {
-      prom.reject(error);
-    } else {
-      prom.resolve(token!);
-    }
-  });
-  failedQueue = [];
-};
+let refreshPromise: Promise<{ user: any; accessToken: string } | null> | null = null;
 
 export const setAccessToken = (token: string | null) => {
   inMemoryAccessToken = token;
@@ -34,6 +19,42 @@ export const setUser = (user: any) => {
 export const getUser = (): any => {
   return inMemoryUser;
 };
+
+/**
+ * Restores session silently using the httpOnly refresh cookie.
+ * Dedupes concurrent calls to avoid triggering refresh token reuse detection.
+ */
+export function restoreSession(): Promise<{ user: any; accessToken: string } | null> {
+  if (inMemoryAccessToken) {
+    return Promise.resolve({ user: inMemoryUser, accessToken: inMemoryAccessToken });
+  }
+  if (refreshPromise) {
+    return refreshPromise;
+  }
+  refreshPromise = (async () => {
+    try {
+      const res = await axios.post(
+        `${process.env.NEXT_PUBLIC_API_URL || '/api/v1'}/auth/refresh`,
+        {},
+        {
+          withCredentials: true,
+          headers: { 'X-Requested-With': 'XMLHttpRequest' },
+        },
+      );
+      const { accessToken, user } = res.data;
+      setAccessToken(accessToken);
+      setUser(user);
+      return { user, accessToken };
+    } catch {
+      setAccessToken(null);
+      setUser(null);
+      return null;
+    } finally {
+      refreshPromise = null;
+    }
+  })();
+  return refreshPromise;
+}
 
 export const apiClient = axios.create({
   baseURL: process.env.NEXT_PUBLIC_API_URL || '/api/v1',
@@ -56,72 +77,24 @@ apiClient.interceptors.response.use(
   async (error) => {
     const originalRequest = error.config;
     if (error.response?.status === 401 && !originalRequest._retry) {
-      if (isRefreshing) {
-        return new Promise((resolve, reject) => {
-          failedQueue.push({ resolve, reject });
-        })
-          .then((token) => {
-            originalRequest.headers.Authorization = `Bearer ${token}`;
-            return apiClient(originalRequest);
-          })
-          .catch((err) => Promise.reject(err));
-      }
-
       originalRequest._retry = true;
-      isRefreshing = true;
 
       try {
-        const refreshRes = await axios.post(
-          `${process.env.NEXT_PUBLIC_API_URL || '/api/v1'}/auth/refresh`,
-          {},
-          {
-            withCredentials: true,
-            headers: { 'X-Requested-With': 'XMLHttpRequest' },
-          },
-        );
-        const { accessToken, user } = refreshRes.data;
-        setAccessToken(accessToken);
-        if (user) setUser(user);
-
-        processQueue(null, accessToken);
-        originalRequest.headers.Authorization = `Bearer ${accessToken}`;
+        const session = await restoreSession();
+        if (!session) {
+          throw new Error('Session restoration failed');
+        }
+        originalRequest.headers.Authorization = `Bearer ${session.accessToken}`;
         return apiClient(originalRequest);
       } catch (refreshErr) {
-        processQueue(refreshErr, null);
         setAccessToken(null);
         setUser(null);
         if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/login')) {
           window.location.href = '/login';
         }
         return Promise.reject(refreshErr);
-      } finally {
-        isRefreshing = false;
       }
     }
     return Promise.reject(error);
   },
 );
-
-/**
- * Restores session silently on initial page load using the httpOnly refresh cookie
- */
-export async function restoreSession(): Promise<{ user: any; accessToken: string } | null> {
-  try {
-    const res = await axios.post(
-      `${process.env.NEXT_PUBLIC_API_URL || '/api/v1'}/auth/refresh`,
-      {},
-      {
-        withCredentials: true,
-        headers: { 'X-Requested-With': 'XMLHttpRequest' },
-      },
-    );
-    const { accessToken, user } = res.data;
-    setAccessToken(accessToken);
-    setUser(user);
-    return { user, accessToken };
-  } catch {
-    setAccessToken(null);
-    setUser(null);
-    return null;
-  }
-}

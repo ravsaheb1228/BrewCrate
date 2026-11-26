@@ -11,6 +11,8 @@ import {
   DollarSign,
   X,
   Loader2,
+  Download,
+  Upload,
 } from 'lucide-react';
 import { AppLayout } from '@/components/layout/app-layout';
 import { Button } from '@/components/ui/button';
@@ -139,6 +141,64 @@ export default function InventoryPage() {
     },
   });
 
+  const handleExportCSV = () => {
+    if (products.length === 0) return;
+    const headers = ['SKU', 'Name', 'Category', 'Origin', 'RoastLevel', 'StockQuantity', 'CostPrice', 'WholesalePrice', 'ReorderPoint'];
+    const rows = products.map((p) => [
+      `"${p.sku}"`,
+      `"${p.name.replace(/"/g, '""')}"`,
+      `"${p.category || ''}"`,
+      `"${p.origin || ''}"`,
+      `"${p.roastLevel || ''}"`,
+      p.stockQuantity,
+      p.unitCost,
+      p.wholesalePrice,
+      p.reorderPoint,
+    ]);
+    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement('a');
+    link.setAttribute('href', encodedUri);
+    link.setAttribute('download', `brewcrate_inventory_${new Date().toISOString().slice(0, 10)}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  const handleImportCSV = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async (evt) => {
+      const text = evt.target?.result as string;
+      const lines = text.split('\n').filter((l) => l.trim().length > 0);
+      if (lines.length <= 1) return;
+      let imported = 0;
+      for (let i = 1; i < lines.length; i++) {
+        const parts = lines[i].split(',').map((p) => p.replace(/^"|"$/g, '').trim());
+        if (parts.length >= 2 && parts[0] && parts[1]) {
+          try {
+            await apiClient.post('/products', {
+              sku: parts[0],
+              name: parts[1],
+              type: parts[2] || 'GREEN_BEANS',
+              origin: parts[3] || undefined,
+              costPrice: Number(parts[6]) || 10,
+              sellingPrice: Number(parts[7]) || 15,
+              reorderLevel: Number(parts[8]) || 50,
+              unitOfMeasure: 'KG',
+            });
+            imported++;
+          } catch {}
+        }
+      }
+      queryClient.invalidateQueries({ queryKey: ['products-list'] });
+      alert(`CSV Import Complete: Successfully imported ${imported} product lots.`);
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
+
   return (
     <AppLayout>
       <div className="space-y-6">
@@ -156,13 +216,42 @@ export default function InventoryPage() {
             </p>
           </div>
 
-          <Button
-            onClick={() => setAddModalOpen(true)}
-            className="flex items-center gap-1.5 bg-amber-800 hover:bg-amber-900 text-white text-xs px-3.5 py-2 rounded-xl"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Add Product</span>
-          </Button>
+          <div className="flex items-center gap-2">
+            <input
+              type="file"
+              id="csv-file-input"
+              accept=".csv"
+              className="hidden"
+              onChange={handleImportCSV}
+            />
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => document.getElementById('csv-file-input')?.click()}
+              className="flex items-center gap-1.5 text-xs border-stone-300"
+            >
+              <Upload className="w-3.5 h-3.5 text-stone-600" />
+              <span>Import CSV</span>
+            </Button>
+
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleExportCSV}
+              className="flex items-center gap-1.5 text-xs border-stone-300"
+            >
+              <Download className="w-3.5 h-3.5 text-stone-600" />
+              <span>Export CSV</span>
+            </Button>
+
+            <Button
+              onClick={() => setAddModalOpen(true)}
+              className="flex items-center gap-1.5 bg-amber-800 hover:bg-amber-900 text-white text-xs px-3.5 py-2 rounded-xl"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Add Product</span>
+            </Button>
+          </div>
         </div>
 
         {/* 3 Metric Cards */}

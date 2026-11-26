@@ -14,10 +14,19 @@ import {
   applyOwnershipScope,
 } from '@brewcrate/shared';
 import { PaginationDto } from '../../common/dto/pagination.dto';
+import * as nodemailer from 'nodemailer';
 
 @Injectable()
 export class InvoicesService {
-  constructor(private readonly prisma: PrismaService) {}
+  private transporter: nodemailer.Transporter;
+
+  constructor(private readonly prisma: PrismaService) {
+    this.transporter = nodemailer.createTransport({
+      host: process.env.SMTP_HOST || 'localhost',
+      port: Number(process.env.SMTP_PORT) || 1025,
+      secure: false,
+    });
+  }
 
   async findAll(
     pagination: PaginationDto,
@@ -268,6 +277,81 @@ export class InvoicesService {
   }
 
   /**
+   * Voids an issued invoice: restores deducted stock and writes RETURN stock movements.
+   */
+  async void(id: string, user: AuthUser) {
+    const invoice = await this.findOne(id, user);
+
+    if (invoice.status === InvoiceStatus.DRAFT) {
+      throw new BadRequestException('Cannot void a DRAFT invoice. You can delete draft invoices.');
+    }
+    if (invoice.status === InvoiceStatus.VOID) {
+      throw new BadRequestException('Invoice is already VOID.');
+    }
+
+    return (this.prisma.client as any).$transaction(async (tx: any) => {
+      // 1. Lock products in order
+      const productIds = invoice.items.map((i: any) => i.productId);
+      const lockedProducts = await this.prisma.lockProductsInOrder(tx, productIds);
+      const productMap = new Map(lockedProducts.map((p) => [p.id, p]));
+
+      // 2. Return stock for each line item
+      for (const item of invoice.items) {
+        const product = productMap.get(item.productId);
+        if (product) {
+          const currentQty = Number(product.quantityOnHand);
+          const returnQty = Number(item.quantity);
+          const newBalance = currentQty + returnQty;
+
+          await tx.product.update({
+            where: { id: product.id },
+            data: { quantityOnHand: newBalance },
+          });
+
+          await tx.stockMovement.create({
+            data: {
+              productId: product.id,
+              type: StockMovementType.RETURN,
+              quantity: returnQty,
+              balanceAfter: newBalance,
+              referenceType: 'Invoice',
+              referenceId: invoice.invoiceNumber || invoice.id,
+              note: `Void invoice ${invoice.invoiceNumber || invoice.id} stock return`,
+              createdById: user.id,
+            },
+          });
+        }
+      }
+
+      // 3. Update status to VOID
+      const updatedInvoice = await tx.invoice.update({
+        where: { id },
+        data: {
+          status: InvoiceStatus.VOID,
+        },
+        include: {
+          items: true,
+          company: true,
+        },
+      });
+
+      // 4. AuditLog
+      await tx.auditLog.create({
+        data: {
+          userId: user.id,
+          action: 'STATUS_CHANGE',
+          entityType: 'Invoice',
+          entityId: id,
+          before: { status: invoice.status },
+          after: { status: InvoiceStatus.VOID },
+        },
+      });
+
+      return updatedInvoice;
+    });
+  }
+
+  /**
    * Key Business Rule 5: Recording payments updates invoice status automatically
    * (PARTIALLY_PAID / PAID). Overpayment is strictly rejected.
    */
@@ -352,5 +436,108 @@ export class InvoicesService {
         payment,
       };
     });
+  }
+
+  /**
+   * Generates a PDF invoice buffer using pdfkit.
+   */
+  async generatePdf(id: string, user: AuthUser): Promise<Buffer> {
+    const invoice = await this.findOne(id, user);
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const PDFDocument = require('pdfkit');
+
+    return new Promise((resolve, reject) => {
+      const doc = new PDFDocument({ margin: 50 });
+      const buffers: Buffer[] = [];
+      doc.on('data', (chunk: Buffer) => buffers.push(chunk));
+      doc.on('end', () => resolve(Buffer.concat(buffers)));
+      doc.on('error', (err: any) => reject(err));
+
+      // Header
+      doc.fontSize(20).text('BrewCrate Specialty Coffee Wholesalers', { align: 'left' });
+      doc.fontSize(10).text('100 Roastmaster Way, Seattle, WA 98101', { align: 'left' });
+      doc.text('orders@brewcrate.coffee | (206) 555-0199', { align: 'left' });
+      doc.moveDown();
+
+      // Invoice metadata
+      doc.fontSize(16).text(`INVOICE: ${invoice.invoiceNumber || 'DRAFT'}`, { align: 'right' });
+      doc.fontSize(10).text(`Status: ${invoice.status}`, { align: 'right' });
+      doc.text(`Date: ${new Date(invoice.createdAt).toLocaleDateString()}`, { align: 'right' });
+      doc.text(`Due Date: ${new Date(invoice.dueDate).toLocaleDateString()}`, { align: 'right' });
+      doc.moveDown();
+
+      // Bill To
+      doc.fontSize(12).text('BILL TO:', { underline: true });
+      doc.fontSize(10).text(invoice.company?.name || 'Client');
+      if (invoice.company?.address) doc.text(invoice.company.address);
+      if (invoice.company?.city) doc.text(`${invoice.company.city}, ${invoice.company.country || 'US'}`);
+      doc.moveDown();
+
+      // Line Items Table Header
+      const headerY = doc.y;
+      doc.font('Helvetica-Bold');
+      doc.text('Item Description', 50, headerY, { width: 250 });
+      doc.text('Qty', 300, headerY, { width: 50, align: 'right' });
+      doc.text('Unit Price', 370, headerY, { width: 70, align: 'right' });
+      doc.text('Total', 460, headerY, { width: 80, align: 'right' });
+      doc.moveDown(0.5);
+      doc.font('Helvetica');
+
+      // Table line
+      doc.strokeColor('#aaaaaa').lineWidth(1).moveTo(50, doc.y).lineTo(540, doc.y).stroke();
+      doc.moveDown(0.5);
+
+      // Line items
+      for (const item of invoice.items) {
+        const itemY = doc.y;
+        doc.text(item.description, 50, itemY, { width: 250 });
+        doc.text(String(item.quantity), 300, itemY, { width: 50, align: 'right' });
+        doc.text(`$${Number(item.unitPrice).toFixed(2)}`, 370, itemY, { width: 70, align: 'right' });
+        doc.text(`$${Number(item.total).toFixed(2)}`, 460, itemY, { width: 80, align: 'right' });
+        doc.moveDown();
+      }
+
+      doc.strokeColor('#aaaaaa').lineWidth(1).moveTo(50, doc.y).lineTo(540, doc.y).stroke();
+      doc.moveDown();
+
+      // Totals
+      doc.font('Helvetica-Bold');
+      doc.text(`Subtotal: $${Number(invoice.subtotal).toFixed(2)}`, { align: 'right' });
+      doc.text(`Tax Total: $${Number(invoice.taxTotal).toFixed(2)}`, { align: 'right' });
+      doc.fontSize(12).text(`Grand Total: $${Number(invoice.total).toFixed(2)} USD`, { align: 'right' });
+      doc.text(`Amount Paid: $${Number(invoice.amountPaid).toFixed(2)}`, { align: 'right' });
+      const balanceDue = Number(invoice.total) - Number(invoice.amountPaid);
+      doc.text(`Balance Due: $${balanceDue.toFixed(2)} USD`, { align: 'right' });
+
+      doc.end();
+    });
+  }
+
+  /**
+   * Sends invoice PDF to client email via Nodemailer.
+   */
+  async sendEmail(id: string, user: AuthUser, recipientEmail?: string): Promise<{ sent: boolean; messageId: string }> {
+    const invoice = await this.findOne(id, user);
+    const to = recipientEmail || invoice.contact?.email || 'accounts@client.com';
+    const pdfBuffer = await this.generatePdf(id, user);
+
+    const info = await this.transporter.sendMail({
+      from: '"BrewCrate Accounting" <billing@brewcrate.coffee>',
+      to,
+      subject: `BrewCrate Invoice ${invoice.invoiceNumber || id}`,
+      text: `Hello,\n\nPlease find attached invoice ${invoice.invoiceNumber || id} for ${invoice.company?.name}.\n\nTotal: $${Number(invoice.total).toFixed(2)} USD\nDue Date: ${new Date(invoice.dueDate).toLocaleDateString()}\n\nThank you for your business!\nBrewCrate Wholesale`,
+      attachments: [
+        {
+          filename: `Invoice-${invoice.invoiceNumber || id}.pdf`,
+          content: pdfBuffer,
+          contentType: 'application/pdf',
+        },
+      ],
+    });
+
+    return {
+      sent: true,
+      messageId: info.messageId,
+    };
   }
 }

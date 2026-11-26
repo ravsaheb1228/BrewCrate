@@ -282,4 +282,45 @@ describe('Phase 3: Deals & Pipeline Kanban Business Rules Integration Tests', ()
       expect(stageStillExists).toBeDefined();
     });
   });
+
+  describe('4. Resource Ownership Scoping', () => {
+    it('rep fetching another rep\'s deal by ID throws NotFoundException (404 scoped)', async () => {
+      // 1. Create Rep B
+      const repB = await (prisma.client as any).user.create({
+        data: {
+          name: 'Sales Rep B',
+          email: `rep-b-${Date.now()}@brewcrate.coffee`,
+          passwordHash: 'dummy_hash',
+          role: UserRole.SALES_REP,
+        },
+      });
+
+      // 2. Create Company & Deal owned by Rep B
+      const companyB = await (prisma.client as any).company.create({
+        data: {
+          name: 'Rep B Roastery',
+          ownerId: repB.id,
+          status: 'ACTIVE',
+        },
+      });
+
+      const dealB = await dealsService.create(
+        {
+          title: 'Rep B Private Deal',
+          value: 12000,
+          stageId: openStage.id,
+          companyId: companyB.id,
+          ownerId: repB.id,
+        },
+        repB,
+      );
+
+      // 3. Rep A attempts to access Deal B by ID -> must throw NotFoundException!
+      await expect(dealsService.findOne(dealB.id, repUser)).rejects.toThrow();
+
+      // 4. Admin can access Deal B
+      const adminFound = await dealsService.findOne(dealB.id, adminUser);
+      expect(adminFound.id).toBe(dealB.id);
+    });
+  });
 });

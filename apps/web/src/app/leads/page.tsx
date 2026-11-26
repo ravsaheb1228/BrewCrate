@@ -48,7 +48,17 @@ export default function LeadsPage() {
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
-  const [user, setUser] = useState<{ role: string } | null>(null);
+  const [user, setUser] = useState<{ role: string } | null>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const stored = localStorage.getItem('brewcrate_user');
+        return stored ? JSON.parse(stored) : null;
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  });
 
   React.useEffect(() => {
     const stored = localStorage.getItem('brewcrate_user');
@@ -86,6 +96,7 @@ export default function LeadsPage() {
       const res = await apiClient.get(`/leads${params}`);
       return (res.data?.data || []) as Lead[];
     },
+    enabled: user?.role !== 'INVENTORY_MANAGER',
   });
 
   // RBAC Access Control Guard: INVENTORY_MANAGER has no LEADS_READ permission
@@ -98,7 +109,7 @@ export default function LeadsPage() {
           </div>
           <h2 className="text-lg font-bold text-stone-900 mb-2">Access Denied</h2>
           <p className="text-sm text-stone-600 mb-6">
-            Your role (<span className="font-mono font-semibold text-red-600">INVENTORY_MANAGER</span>) does not have permission to view CRM leads.
+            Your role (<span className="font-mono font-semibold text-red-600">INVENTORY_MANAGER</span>) lacks required permission: <span className="font-mono font-semibold text-red-600">LEADS_READ</span>.
           </p>
           <Link
             href="/inventory"
@@ -334,11 +345,12 @@ export default function LeadsPage() {
                       <div className="flex items-center justify-end gap-2">
                         {lead.status !== LeadStatus.CONVERTED ? (
                           <button
+                            data-testid="convert-lead-btn"
                             onClick={() => openConvertModal(lead)}
                             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 transition"
                           >
                             <span>Convert</span>
-                            <ArrowRight className="w-3 h-3" />
+                            <ArrowRight className="w-3.5 h-3.5" />
                           </button>
                         ) : (
                           <Link

@@ -47,7 +47,7 @@ export class AuthController {
 
   @Post('login')
   @UseGuards(ThrottlerGuard)
-  @Throttle({ default: { limit: 10, ttl: 60000 } }) // 10 attempts per minute
+  @Throttle({ default: { limit: process.env.NODE_ENV === 'production' ? 10 : 100, ttl: 60000 } }) // 10 per min in prod, 100 in dev/test
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Log in with email & password, returns JWT and sets httpOnly refresh cookie' })
   async login(

@@ -16,6 +16,9 @@ import { DealsModule } from './modules/deals/deals.module';
 import { ProductsModule } from './modules/products/products.module';
 import { QuotesModule } from './modules/quotes/quotes.module';
 import { InvoicesModule } from './modules/invoices/invoices.module';
+import { AuditLogsModule } from './modules/audit-logs/audit-logs.module';
+import { ReportsModule } from './modules/reports/reports.module';
+import { JobsModule } from './modules/jobs/jobs.module';
 
 @Module({
   imports: [
@@ -43,6 +46,9 @@ import { InvoicesModule } from './modules/invoices/invoices.module';
     ProductsModule,
     QuotesModule,
     InvoicesModule,
+    AuditLogsModule,
+    ReportsModule,
+    JobsModule,
   ],
 })
 export class AppModule {}

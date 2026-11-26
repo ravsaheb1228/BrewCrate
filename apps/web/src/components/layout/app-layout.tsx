@@ -19,9 +19,12 @@ import {
   X,
   Bell,
   Shield,
+  BarChart3,
+  Search,
 } from 'lucide-react';
 import { apiClient, getAccessToken, setAccessToken, restoreSession, getUser } from '../../lib/api-client';
 import { Permission, UserRole, ROLE_PERMISSIONS } from '@brewcrate/shared';
+import { CommandPalette } from './command-palette';
 
 interface AppLayoutProps {
   children: React.ReactNode;
@@ -32,6 +35,18 @@ export function AppLayout({ children }: AppLayoutProps) {
   const router = useRouter();
   const [user, setUser] = useState<{ name: string; email: string; role: string } | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+        e.preventDefault();
+        setCommandPaletteOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
 
   useEffect(() => {
     if (!getAccessToken()) {
@@ -69,7 +84,14 @@ export function AppLayout({ children }: AppLayoutProps) {
     { label: 'Inventory', href: '/inventory', icon: Package, permission: Permission.PRODUCTS_READ },
     { label: 'Quotes', href: '/quotes', icon: FileText, permission: Permission.QUOTES_READ },
     { label: 'Invoices', href: '/invoices', icon: Receipt, permission: Permission.INVOICES_READ },
+    { label: 'Reports', href: '/reports', icon: BarChart3 },
   ];
+
+  // If Admin, include user administration & audit log
+  if (user?.role === UserRole.ADMIN) {
+    allNavItems.push({ label: 'Users', href: '/admin/users', icon: Shield, permission: undefined as any });
+    allNavItems.push({ label: 'Audit Logs', href: '/admin/audit-logs', icon: Shield, permission: undefined as any });
+  }
 
   // Role-aware navigation filtering via ROLE_PERMISSIONS matrix
   const navItems = allNavItems.filter((item) => {
@@ -138,8 +160,19 @@ export function AppLayout({ children }: AppLayoutProps) {
               })}
             </nav>
 
-            {/* User Profile & Actions */}
+            {/* Quick Search & User Profile */}
             <div className="flex items-center gap-3">
+              <button
+                onClick={() => setCommandPaletteOpen(true)}
+                className="hidden md:flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-stone-800/80 hover:bg-stone-800 text-stone-400 hover:text-stone-200 text-xs border border-stone-700 transition"
+              >
+                <Search className="w-3.5 h-3.5" />
+                <span>Search</span>
+                <kbd className="px-1.5 py-0.2 text-[10px] font-mono bg-stone-900 border border-stone-700 rounded text-stone-400">
+                  ⌘K
+                </kbd>
+              </button>
+
               {user ? (
                 <div className="flex items-center gap-3">
                   <div className="hidden sm:flex flex-col items-end">
@@ -221,6 +254,9 @@ export function AppLayout({ children }: AppLayoutProps) {
           </div>
         </div>
       </footer>
+
+      {/* Cmd+K Command Palette */}
+      <CommandPalette isOpen={commandPaletteOpen} onClose={() => setCommandPaletteOpen(false)} />
     </div>
   );
 }
