@@ -10,7 +10,8 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { Response, Request } from 'express';
-import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
+import { ApiTags, ApiOperation } from '@nestjs/swagger';
+import { ThrottlerGuard, Throttle } from '@nestjs/throttler';
 import { AuthService } from './auth.service';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -23,12 +24,29 @@ import {
 
 const REFRESH_TOKEN_COOKIE = 'brewcrate_rt';
 
+/**
+ * Requirement 7: Cross-site cookie configuration for remote deployments (e.g. Vercel web + Render api).
+ * When running in production cross-origin, sameSite must be 'none' and secure must be true.
+ */
+function getCookieOptions() {
+  const isProd = process.env.NODE_ENV === 'production';
+  return {
+    httpOnly: true,
+    secure: isProd, // Must be true when sameSite is 'none'
+    sameSite: (isProd ? 'none' : 'lax') as 'none' | 'lax',
+    path: '/api/v1/auth',
+    maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
+  };
+}
+
 @ApiTags('auth')
 @Controller('auth')
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   @Post('login')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 10, ttl: 60000 } }) // 10 attempts per minute
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Log in with email & password, returns JWT and sets httpOnly refresh cookie' })
   async login(
@@ -38,13 +56,7 @@ export class AuthController {
     const user = await this.authService.validateUserCredentials(dto);
     const { tokens, rawRefreshToken } = await this.authService.generateTokens(user);
 
-    response.cookie(REFRESH_TOKEN_COOKIE, rawRefreshToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      path: '/api/v1/auth',
-      maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
-    });
+    response.cookie(REFRESH_TOKEN_COOKIE, rawRefreshToken, getCookieOptions());
 
     return {
       user,
@@ -63,13 +75,7 @@ export class AuthController {
     const rawRefreshToken = request.cookies?.[REFRESH_TOKEN_COOKIE] || request.body?.refreshToken;
     const { tokens, user, rawRefreshToken: newRefreshToken } = await this.authService.refreshTokens(rawRefreshToken);
 
-    response.cookie(REFRESH_TOKEN_COOKIE, newRefreshToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      path: '/api/v1/auth',
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-    });
+    response.cookie(REFRESH_TOKEN_COOKIE, newRefreshToken, getCookieOptions());
 
     return {
       user,
@@ -89,14 +95,16 @@ export class AuthController {
     await this.authService.revokeSession(rawRefreshToken);
 
     response.clearCookie(REFRESH_TOKEN_COOKIE, {
-      httpOnly: true,
-      path: '/api/v1/auth',
+      ...getCookieOptions(),
+      maxAge: 0,
     });
 
     return { message: 'Logged out successfully' };
   }
 
   @Post('forgot-password')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Request password reset token' })
   async forgotPassword(@Body() dto: ForgotPasswordDto) {
@@ -104,6 +112,8 @@ export class AuthController {
   }
 
   @Post('reset-password')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Reset password using valid reset token' })
   async resetPassword(@Body() dto: ResetPasswordDto) {

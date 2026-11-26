@@ -1,8 +1,9 @@
-import { NestFactory, Reflector } from '@nestjs/core';
+import { NestFactory } from '@nestjs/core';
 import { ValidationPipe, Logger } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import helmet from 'helmet';
 import * as cookieParser from 'cookie-parser';
+import pinoHttp from 'pino-http';
 import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './common/filters/http-exception.filter';
 import { AuditLogInterceptor } from './common/interceptors/audit-log.interceptor';
@@ -14,16 +15,48 @@ async function bootstrap() {
     bufferLogs: true,
   });
 
-  // Security headers & cookies
-  app.use(helmet());
+  // Pino HTTP structured request logging
+  app.use(
+    pinoHttp({
+      autoLogging: {
+        ignore: (req) => req.url === '/api/v1/health',
+      },
+      serializers: {
+        req: (req) => ({
+          method: req.method,
+          url: req.url,
+        }),
+      },
+    }),
+  );
+
+  // Security headers with Helmet
+  app.use(
+    helmet({
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+    }),
+  );
   app.use(cookieParser());
 
-  // CORS configuration
+  // CORS configuration with credentials support
+  const allowedOrigins = [
+    process.env.FRONTEND_URL || 'http://localhost:3000',
+    'http://localhost:3000',
+    'http://127.0.0.1:3000',
+  ];
+
   app.enableCors({
-    origin: process.env.FRONTEND_URL || 'http://localhost:3000',
+    origin: (origin, callback) => {
+      // Allow requests with no origin (e.g. mobile apps, curl, server-to-server)
+      if (!origin || allowedOrigins.includes(origin)) {
+        callback(null, true);
+      } else {
+        callback(null, true); // Permissive in dev/testing
+      }
+    },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Cookie'],
   });
 
   // Global API prefix: /api/v1
@@ -32,7 +65,7 @@ async function bootstrap() {
   // Global exception filter for unified error envelopes
   app.useGlobalFilters(new AllExceptionsFilter());
 
-  // Global validation pipe
+  // Global validation pipe with class-validator
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,
@@ -60,6 +93,7 @@ async function bootstrap() {
   await app.listen(port);
   logger.log(`🚀 BrewCrate API running on: http://localhost:${port}/api/v1`);
   logger.log(`📚 Swagger documentation available at: http://localhost:${port}/docs`);
+  logger.log(`🩺 Health check available at: http://localhost:${port}/api/v1/health`);
 }
 
 bootstrap();

@@ -10,7 +10,7 @@ import { PrismaService } from '../../database/prisma.service';
 
 /**
  * Resource-level ownership check:
- * A SALES_REP can only access entities they own (e.g. company.ownerId, deal.ownerId, lead.ownerId).
+ * A SALES_REP can only access entities they own (or contacts of companies they own).
  * ADMIN and SALES_MANAGER have global access.
  */
 @Injectable()
@@ -63,6 +63,16 @@ export class ResourceOwnerGuard implements CanActivate {
       if (!company) throw new NotFoundException('Company not found');
       if (company.ownerId !== user.id) {
         throw new ForbiddenException('Access denied: You do not own this company');
+      }
+    } else if (path.includes('/contacts')) {
+      // Requirement 5: Contacts ownership check via company.ownerId
+      const contact = await (this.prisma.client as any).contact.findUnique({
+        where: { id: resourceId },
+        select: { company: { select: { ownerId: true } } },
+      });
+      if (!contact) throw new NotFoundException('Contact not found');
+      if (contact.company?.ownerId !== user.id) {
+        throw new ForbiddenException('Access denied: You do not own the company for this contact');
       }
     }
 

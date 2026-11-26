@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "description": "BrewCrate ERP/CRM NestJS REST API",
   "private": true,
+  "prisma": {
+    "seed": "ts-node prisma/seed.ts"
+  },
   "scripts": {
     "build": "nest build",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",

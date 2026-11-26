@@ -5,6 +5,12 @@ import * as bcrypt from 'bcrypt';
 const prisma = new PrismaClient();
 
 async function main() {
+  // Requirement 8: Block the seed in production unless forced
+  if (process.env.NODE_ENV === 'production' && process.env.FORCE_SEED !== 'true') {
+    console.error('❌ SEED BLOCKED: Seeding is forbidden in production unless FORCE_SEED=true is explicitly set.');
+    process.exit(1);
+  }
+
   console.log('🌱 Starting BrewCrate ERP/CRM database seeding...');
 
   // Set fixed seed for repeatable deterministic demo data
