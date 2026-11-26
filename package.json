@@ -21,6 +21,7 @@
     "db:studio": "pnpm --filter @brewcrate/api prisma:studio"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.1",
     "@types/node": "^22.10.1",
     "prettier": "^3.4.2",
     "typescript": "^5.7.2"

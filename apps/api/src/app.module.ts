@@ -13,6 +13,9 @@ import { ActivitiesModule } from './modules/activities/activities.module';
 import { TasksModule } from './modules/tasks/tasks.module';
 import { PipelineStagesModule } from './modules/pipeline-stages/pipeline-stages.module';
 import { DealsModule } from './modules/deals/deals.module';
+import { ProductsModule } from './modules/products/products.module';
+import { QuotesModule } from './modules/quotes/quotes.module';
+import { InvoicesModule } from './modules/invoices/invoices.module';
 
 @Module({
   imports: [
@@ -37,6 +40,9 @@ import { DealsModule } from './modules/deals/deals.module';
     TasksModule,
     PipelineStagesModule,
     DealsModule,
+    ProductsModule,
+    QuotesModule,
+    InvoicesModule,
   ],
 })
 export class AppModule {}

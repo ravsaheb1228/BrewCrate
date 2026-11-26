@@ -5,7 +5,7 @@ export interface OwnershipScopingUser {
   role: UserRole;
 }
 
-export type EntityTypeForScoping = 'Company' | 'Contact' | 'Deal' | 'Lead' | 'Task';
+export type EntityTypeForScoping = 'Company' | 'Contact' | 'Deal' | 'Lead' | 'Task' | 'Quote' | 'Invoice';
 
 /**
  * Requirement 5: Shared ownership-scoping helper for list queries.
@@ -51,6 +51,22 @@ export function applyOwnershipScope<T extends Record<string, any>>(
         return { ...existingWhere, ownerId: user.id };
       case 'Task':
         return { ...existingWhere, assigneeId: user.id };
+      case 'Quote':
+        return {
+          ...existingWhere,
+          company: {
+            ...(existingWhere.company || {}),
+            ownerId: user.id,
+          },
+        };
+      case 'Invoice':
+        return {
+          ...existingWhere,
+          company: {
+            ...(existingWhere.company || {}),
+            ownerId: user.id,
+          },
+        };
     }
   }
 
