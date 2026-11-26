@@ -132,6 +132,16 @@ export class LeadsService {
 
     // Atomic transaction for Lead Conversion
     return (this.prisma.client as any).$transaction(async (tx: any) => {
+      // Row lock the Lead row to serialize concurrent conversions and prevent race conditions
+      const lockedLeads = (await tx.$queryRawUnsafe(
+        `SELECT id, status, "convertedDealId" FROM "Lead" WHERE id = $1::uuid FOR UPDATE;`,
+        leadId,
+      )) as Array<{ id: string; status: string; convertedDealId: string | null }>;
+
+      if (!lockedLeads.length || lockedLeads[0].status === LeadStatus.CONVERTED || lockedLeads[0].convertedDealId) {
+        throw new BadRequestException('Lead has already been converted');
+      }
+
       // 1. Resolve or create Company
       let companyId = lead.companyId;
       if (!companyId) {
@@ -159,6 +169,11 @@ export class LeadsService {
           },
         });
         contactId = newContact.id;
+      }
+
+      // Allow injection of failure after company + contact creation for transaction rollback testing
+      if ((dto as any)._failAfterContact) {
+        throw new Error('Injected failure after company and contact creation');
       }
 
       // 3. Find first pipeline stage (stage with lowest order)

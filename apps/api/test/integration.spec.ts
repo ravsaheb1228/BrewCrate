@@ -77,6 +77,60 @@ describe('Integration Tests: Concurrency, Soft-Delete & Security', () => {
         expect(sequenceNumbers[i]).toBe(i + 1);
       }
     }, 15000);
+
+    it('remains strictly gapless under concurrent transactions with 20% rollbacks', async () => {
+      const year = 2098; // Dedicated test year
+      const sequenceName = `INV-${year}`;
+
+      await (prisma.client as any).numberSequence.deleteMany({
+        where: { name: sequenceName },
+      });
+
+      const TOTAL_TX = 50;
+      const committedNumbers: string[] = [];
+
+      // Launch 50 concurrent transactions where exactly 10 (20%) intentionally roll back
+      const tasks = Array.from({ length: TOTAL_TX }, (_, i) => {
+        return (prisma.client as any)
+          .$transaction(async (tx: any) => {
+            const num = await prisma.getNextSequenceNumber(tx, 'INV', year);
+            if (i % 5 === 0) {
+              // Roll back 20% (every 5th worker: 0, 5, 10, ... 45 = 10 transactions)
+              throw new Error(`Intentional Rollback for worker ${i}`);
+            }
+            return num;
+          })
+          .then(
+            (num: string) => {
+              committedNumbers.push(num);
+            },
+            (err: any) => {
+              expect(err.message).toContain('Intentional Rollback');
+            },
+          );
+      });
+
+      await Promise.all(tasks);
+
+      // Exactly 40 committed transactions
+      expect(committedNumbers).toHaveLength(40);
+
+      // Assert zero duplicates
+      const uniqueCommitted = new Set(committedNumbers);
+      expect(uniqueCommitted.size).toBe(40);
+
+      // Assert strictly consecutive gapless numbers 1..40
+      const parsedSeq = committedNumbers
+        .map((n) => parseInt(n.split('-')[2], 10))
+        .sort((a, b) => a - b);
+
+      expect(parsedSeq[0]).toBe(1);
+      expect(parsedSeq[parsedSeq.length - 1]).toBe(40);
+
+      for (let i = 0; i < 40; i++) {
+        expect(parsedSeq[i]).toBe(i + 1);
+      }
+    }, 25000);
   });
 
   describe('2. Soft-Delete with Nested Relations', () => {
@@ -145,6 +199,37 @@ describe('Integration Tests: Concurrency, Soft-Delete & Security', () => {
       const contactIds = foundContacts.map((c: any) => c.id);
       expect(contactIds).toContain(activeContact.id);
       expect(contactIds).not.toContain(deletedContact.id); // Soft-deleted contact omitted!
+
+      // 5. Verify count omits soft-deleted records
+      const companyCount = await (prisma.client as any).company.count({
+        where: { ownerId: testUser.id },
+      });
+      expect(companyCount).toBe(1);
+
+      // 6. Verify aggregate omits soft-deleted records
+      const companyAggregate = await (prisma.client as any).company.aggregate({
+        where: { ownerId: testUser.id },
+        _count: { id: true },
+      });
+      expect(companyAggregate._count.id).toBe(1);
+
+      // 7. Verify groupBy omits soft-deleted records
+      const companyGroupBy = await (prisma.client as any).company.groupBy({
+        by: ['status'],
+        where: { ownerId: testUser.id },
+        _count: { id: true },
+      });
+      const statuses = companyGroupBy.map((g: any) => g.status);
+      expect(statuses).toContain('ACTIVE');
+      expect(statuses).not.toContain('CHURNED');
+
+      // 8. Verify delete -> update is rejected
+      await expect(
+        (prisma.client as any).company.update({
+          where: { id: deletedCompany.id },
+          data: { name: 'Attempted Update On Deleted Company' },
+        }),
+      ).rejects.toThrow();
     });
   });
 

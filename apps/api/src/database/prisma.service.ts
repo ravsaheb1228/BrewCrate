@@ -8,122 +8,54 @@ export function createExtendedPrismaClient() {
     log: process.env.NODE_ENV === 'development' ? ['warn', 'error'] : ['error'],
   });
 
+  // Helper to build consistent soft-delete extension hooks for customer-facing entities
+  function createSoftDeleteHooks(modelName: string) {
+    return {
+      async findMany({ args, query }: any) {
+        args.where = { deletedAt: null, ...args.where };
+        return query(args);
+      },
+      async findFirst({ args, query }: any) {
+        args.where = { deletedAt: null, ...args.where };
+        return query(args);
+      },
+      async count({ args, query }: any) {
+        args.where = { deletedAt: null, ...args.where };
+        return query(args);
+      },
+      async aggregate({ args, query }: any) {
+        args.where = { deletedAt: null, ...args.where };
+        return query(args);
+      },
+      async groupBy({ args, query }: any) {
+        args.where = { deletedAt: null, ...args.where };
+        return query(args);
+      },
+      async update({ args, query }: any) {
+        // Prevent mutating soft-deleted entities
+        const existing = await (prisma as any)[modelName].findFirst({
+          where: { ...args.where, deletedAt: null },
+        });
+        if (!existing) {
+          throw new Error(`Cannot update ${modelName}: record not found or already deleted`);
+        }
+        return query(args);
+      },
+    };
+  }
+
   // Prisma Client Extension for Soft Delete Filtering
   return prisma.$extends({
     name: 'softDeleteExtension',
     query: {
-      company: {
-        async findMany({ args, query }) {
-          args.where = { deletedAt: null, ...args.where };
-          return query(args);
-        },
-        async findFirst({ args, query }) {
-          args.where = { deletedAt: null, ...args.where };
-          return query(args);
-        },
-        async count({ args, query }) {
-          args.where = { deletedAt: null, ...args.where };
-          return query(args);
-        },
-      },
-      contact: {
-        async findMany({ args, query }) {
-          args.where = { deletedAt: null, ...args.where };
-          return query(args);
-        },
-        async findFirst({ args, query }) {
-          args.where = { deletedAt: null, ...args.where };
-          return query(args);
-        },
-        async count({ args, query }) {
-          args.where = { deletedAt: null, ...args.where };
-          return query(args);
-        },
-      },
-      lead: {
-        async findMany({ args, query }) {
-          args.where = { deletedAt: null, ...args.where };
-          return query(args);
-        },
-        async findFirst({ args, query }) {
-          args.where = { deletedAt: null, ...args.where };
-          return query(args);
-        },
-        async count({ args, query }) {
-          args.where = { deletedAt: null, ...args.where };
-          return query(args);
-        },
-      },
-      deal: {
-        async findMany({ args, query }) {
-          args.where = { deletedAt: null, ...args.where };
-          return query(args);
-        },
-        async findFirst({ args, query }) {
-          args.where = { deletedAt: null, ...args.where };
-          return query(args);
-        },
-        async count({ args, query }) {
-          args.where = { deletedAt: null, ...args.where };
-          return query(args);
-        },
-      },
-      product: {
-        async findMany({ args, query }) {
-          args.where = { deletedAt: null, ...args.where };
-          return query(args);
-        },
-        async findFirst({ args, query }) {
-          args.where = { deletedAt: null, ...args.where };
-          return query(args);
-        },
-        async count({ args, query }) {
-          args.where = { deletedAt: null, ...args.where };
-          return query(args);
-        },
-      },
-      supplier: {
-        async findMany({ args, query }) {
-          args.where = { deletedAt: null, ...args.where };
-          return query(args);
-        },
-        async findFirst({ args, query }) {
-          args.where = { deletedAt: null, ...args.where };
-          return query(args);
-        },
-        async count({ args, query }) {
-          args.where = { deletedAt: null, ...args.where };
-          return query(args);
-        },
-      },
-      quote: {
-        async findMany({ args, query }) {
-          args.where = { deletedAt: null, ...args.where };
-          return query(args);
-        },
-        async findFirst({ args, query }) {
-          args.where = { deletedAt: null, ...args.where };
-          return query(args);
-        },
-        async count({ args, query }) {
-          args.where = { deletedAt: null, ...args.where };
-          return query(args);
-        },
-      },
-      invoice: {
-        async findMany({ args, query }) {
-          args.where = { deletedAt: null, ...args.where };
-          return query(args);
-        },
-        async findFirst({ args, query }) {
-          args.where = { deletedAt: null, ...args.where };
-          return query(args);
-        },
-        async count({ args, query }) {
-          args.where = { deletedAt: null, ...args.where };
-          return query(args);
-        },
-      },
+      company: createSoftDeleteHooks('company'),
+      contact: createSoftDeleteHooks('contact'),
+      lead: createSoftDeleteHooks('lead'),
+      deal: createSoftDeleteHooks('deal'),
+      product: createSoftDeleteHooks('product'),
+      supplier: createSoftDeleteHooks('supplier'),
+      quote: createSoftDeleteHooks('quote'),
+      invoice: createSoftDeleteHooks('invoice'),
     },
   });
 }
